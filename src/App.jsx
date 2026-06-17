@@ -26,7 +26,7 @@ import History from './components/History';
 import GradesConfig from './components/GradesConfig';
 import Backup from './components/Backup';
 import Badging from './components/Badging';
-import { initStorage, checkAndCreateDailyBackup } from './utils/storage';
+import { initStorage, checkAndCreateDailyBackup, syncAllData } from './utils/storage';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -37,11 +37,26 @@ export default function App() {
     localStorage.getItem('seimei_user_role') || 'Consultation'
   );
   const [isDarkMode, setIsDarkMode] = useState(true); // Default to a premium dark mode
+  const [syncStatus, setSyncStatus] = useState('syncing'); // 'syncing' | 'synced' | 'error'
 
   // Initialize mock db on startup
   useEffect(() => {
     initStorage();
     checkAndCreateDailyBackup();
+    
+    // Initial sync with cloud database
+    syncAllData()
+      .then(() => setSyncStatus('synced'))
+      .catch(() => setSyncStatus('error'));
+
+    // Recurring cloud sync every 5 seconds
+    const syncInterval = setInterval(() => {
+      syncAllData()
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }, 5000);
+
+    return () => clearInterval(syncInterval);
   }, []);
 
   // Update theme class on HTML/body element
@@ -180,7 +195,39 @@ export default function App() {
             <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>SEIMEI Manager</span>
           </div>
 
-          <div className="header-actions">
+          <div className="header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {/* Cloud Sync Status Badge */}
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '6px 12px',
+              borderRadius: 'var(--radius-full)',
+              fontSize: '11px',
+              fontWeight: 600,
+              background: syncStatus === 'synced' ? 'var(--success-bg)' :
+                          syncStatus === 'syncing' ? 'var(--info-bg)' : 'var(--danger-bg)',
+              color: syncStatus === 'synced' ? 'var(--success)' :
+                     syncStatus === 'syncing' ? 'var(--info)' : 'var(--danger)',
+              border: `1px solid ${
+                syncStatus === 'synced' ? 'rgba(34, 197, 94, 0.2)' :
+                syncStatus === 'syncing' ? 'rgba(59, 130, 246, 0.2)' : 'rgba(239, 68, 68, 0.2)'
+              }`,
+              transition: 'all 0.3s ease'
+            }} title="Synchronisation en temps réel avec la base de données cloud">
+              <span style={{
+                width: '6px',
+                height: '6px',
+                borderRadius: '50%',
+                background: syncStatus === 'synced' ? 'var(--success)' :
+                            syncStatus === 'syncing' ? 'var(--info)' : 'var(--danger)',
+                display: 'inline-block',
+                animation: syncStatus === 'syncing' ? 'pulse 1s infinite' : 'none'
+              }}></span>
+              {syncStatus === 'synced' ? 'Nuage Synchro ☁️' :
+               syncStatus === 'syncing' ? 'Synchronisation... 🔄' : 'Erreur Synchro ⚠️'}
+            </div>
+
             {/* Dark Mode Toggle */}
             <button 
               className="icon-btn" 

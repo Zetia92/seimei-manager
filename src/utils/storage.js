@@ -1,4 +1,6 @@
 // LocalStorage Management and Seed Data for SEIMEI Manager
+const ECHO_TOKEN = 'qDHY5q3qgDBQRDAN01CC';
+const ECHO_BASE_URL = 'https://api.echovalue.dev/kv/default';
 
 const STORAGE_KEYS = {
   MEMBERS: 'seimei_members',
@@ -544,9 +546,62 @@ export const getData = (key) => {
 
 export const saveData = (key, data) => {
   try {
-    localStorage.setItem(key, JSON.stringify(data));
+    const dataStr = JSON.stringify(data);
+    localStorage.setItem(key, dataStr);
+    
+    // Asynchronously push to EchoValue KV cloud database
+    fetch(`${ECHO_BASE_URL}/${key}`, {
+      method: 'POST',
+      headers: {
+        'x-token': ECHO_TOKEN,
+        'Content-Type': 'text/plain'
+      },
+      body: dataStr
+    }).catch(err => console.error(`Error pushing key ${key} to cloud:`, err));
   } catch (e) {
     console.error(`Error writing key ${key} to localStorage:`, e);
+  }
+};
+
+export const syncKeyFromCloud = async (key) => {
+  try {
+    const res = await fetch(`${ECHO_BASE_URL}/${key}`, {
+      method: 'GET',
+      headers: { 'x-token': ECHO_TOKEN }
+    });
+    if (res.status === 200) {
+      const text = await res.text();
+      if (text && text.trim() && text !== 'null') {
+        const cloudData = JSON.parse(text);
+        const localText = localStorage.getItem(key);
+        if (JSON.stringify(cloudData) !== localText) {
+          localStorage.setItem(key, JSON.stringify(cloudData));
+          window.dispatchEvent(new Event('storage'));
+        }
+      }
+    } else if (res.status === 404) {
+      // Key does not exist in cloud yet. Push local data to cloud!
+      const localData = localStorage.getItem(key);
+      if (localData) {
+        await fetch(`${ECHO_BASE_URL}/${key}`, {
+          method: 'POST',
+          headers: {
+            'x-token': ECHO_TOKEN,
+            'Content-Type': 'text/plain'
+          },
+          body: localData
+        });
+      }
+    }
+  } catch (err) {
+    console.error(`Sync error from cloud for key ${key}:`, err);
+  }
+};
+
+export const syncAllData = async () => {
+  const keys = Object.values(STORAGE_KEYS);
+  for (const key of keys) {
+    await syncKeyFromCloud(key);
   }
 };
 

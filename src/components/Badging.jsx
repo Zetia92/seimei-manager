@@ -12,7 +12,7 @@ import {
   LogOut,
   User
 } from 'lucide-react';
-import { STORAGE_KEYS, getData, saveData, logAction, getWeekString } from '../utils/storage';
+import { STORAGE_KEYS, getData, saveData, logAction, getWeekString, syncAllData } from '../utils/storage';
 
 export default function Badging({ setIsAuthenticated, setUserRole }) {
   // Tabs
@@ -78,11 +78,24 @@ export default function Badging({ setIsAuthenticated, setUserRole }) {
 
   useEffect(() => {
     loadData();
+    
+    // Initial sync with cloud database
+    syncAllData().then(() => loadData()).catch(err => console.error(err));
+
+    // Recurring cloud sync every 5 seconds
+    const cloudInterval = setInterval(() => {
+      syncAllData().then(() => loadData()).catch(err => console.error(err));
+    }, 5000);
+
     // Ticking Clock
-    const interval = setInterval(() => {
+    const clockInterval = setInterval(() => {
       setCurrentTime(new Date());
     }, 1000);
-    return () => clearInterval(interval);
+    
+    return () => {
+      clearInterval(cloudInterval);
+      clearInterval(clockInterval);
+    };
   }, []);
 
   // Update member data if changed in localstorage
