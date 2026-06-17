@@ -16,7 +16,9 @@ export default function Dashboard() {
   const [sanctions, setSanctions] = useState([]);
   const [convocations, setConvocations] = useState([]);
   const [grades, setGrades] = useState([]);
+  const [shifts, setShifts] = useState([]);
   const [treasury, setTreasury] = useState(15000000);
+  const [currentTime, setCurrentTime] = useState(new Date());
   
   useEffect(() => {
     setMembers(getData(STORAGE_KEYS.MEMBERS));
@@ -24,12 +26,33 @@ export default function Dashboard() {
     setSanctions(getData(STORAGE_KEYS.SANCTIONS));
     setConvocations(getData(STORAGE_KEYS.CONVOCATIONS));
     setGrades(getData(STORAGE_KEYS.GRADES));
+    setShifts(getData(STORAGE_KEYS.SHIFTS) || []);
 
     const storedTreasury = localStorage.getItem(STORAGE_KEYS.TREASURY);
     if (storedTreasury !== null) {
       setTreasury(JSON.parse(storedTreasury));
     }
+
+    // Ticking Clock for real-time elapsed time calculation of active shifts
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(interval);
   }, []);
+
+  const currentOnDuty = shifts.filter(s => !s.end);
+
+  const getElapsedTime = (startISO) => {
+    const start = new Date(startISO);
+    const diffMs = currentTime.getTime() - start.getTime();
+    if (diffMs < 0) return '00h 00m 00s';
+    
+    const diffHrs = Math.floor(diffMs / 3600000);
+    const diffMins = Math.floor((diffMs % 3600000) / 60000);
+    const diffSecs = Math.floor((diffMs % 60000) / 1000);
+    
+    return `${String(diffHrs).padStart(2, '0')}h ${String(diffMins).padStart(2, '0')}m ${String(diffSecs).padStart(2, '0')}s`;
+  };
 
   // Compute stats
   const totalMembers = members.length;
@@ -102,6 +125,27 @@ export default function Dashboard() {
 
         <div className="stat-card">
           <div className="stat-info">
+            <span className="stat-label">En Service</span>
+            <span className="stat-value" style={{ color: 'var(--success)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              {currentOnDuty.length}
+              <span style={{ 
+                width: '8px', 
+                height: '8px', 
+                borderRadius: '50%', 
+                background: 'var(--success)', 
+                display: 'inline-block', 
+                boxShadow: '0 0 6px var(--success)',
+                animation: 'pulse 1.5s infinite' 
+              }}></span>
+            </span>
+          </div>
+          <div className="stat-icon-wrapper" style={{ background: 'var(--success-bg)', color: 'var(--success)' }}>
+            <Activity size={22} />
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-info">
             <span className="stat-label">Suspendus / Absents</span>
             <span className="stat-value" style={{ color: 'var(--warning)' }}>{suspendedMembers + absentMembers}</span>
             <span style={{ fontSize: '10px', color: 'var(--text-secondary)', marginTop: '2px' }}>
@@ -166,40 +210,94 @@ export default function Dashboard() {
 
 
 
-      {/* Lower Row: Bar chart of Warnings */}
-      <div className="chart-card" style={{ marginBottom: '32px' }}>
-        <div className="chart-header">
-          <h3 className="chart-title">Historique des Avertissements Émis (Par Niveau)</h3>
-          <Activity size={18} className="text-muted" />
-        </div>
-        <div style={{ padding: '10px 0' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {sanctionsChartData.map(([type, count]) => {
-              const maxCount = Math.max(...sanctionsChartData.map(([_, val]) => val), 1);
-              const percentage = (count / maxCount) * 100;
-              
-              return (
-                <div key={type} style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                  <div style={{ width: '150px', fontSize: '12px', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }} title={type}>
-                    {type}
+      {/* Lower Row: Two columns for warnings and presence */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginBottom: '32px' }}>
+        
+        {/* Left Column: Warnings */}
+        <div className="chart-card" style={{ margin: 0 }}>
+          <div className="chart-header">
+            <h3 className="chart-title">Historique des Avertissements Émis (Par Niveau)</h3>
+            <Activity size={18} className="text-muted" />
+          </div>
+          <div style={{ padding: '10px 0' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {sanctionsChartData.map(([type, count]) => {
+                const maxCount = Math.max(...sanctionsChartData.map(([_, val]) => val), 1);
+                const percentage = (count / maxCount) * 100;
+                
+                return (
+                  <div key={type} style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                    <div style={{ width: '150px', fontSize: '12px', fontWeight: 600, textAlign: 'right', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }} title={type}>
+                      {type}
+                    </div>
+                    <div style={{ flexGrow: 1, height: '16px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+                      <div style={{ 
+                        width: `${Math.max(percentage, count > 0 ? 3 : 0)}%`, 
+                        height: '100%', 
+                        backgroundColor: type === 'Exclusion' || type === 'Suspension' ? 'var(--danger)' : 'var(--accent-color)',
+                        borderRadius: 'var(--radius-sm)',
+                        transition: 'width 1s ease-out'
+                      }} />
+                    </div>
+                    <div style={{ width: '30px', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      {count}
+                    </div>
                   </div>
-                  <div style={{ flexGrow: 1, height: '16px', backgroundColor: 'var(--bg-tertiary)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
-                    <div style={{ 
-                      width: `${Math.max(percentage, count > 0 ? 3 : 0)}%`, 
-                      height: '100%', 
-                      backgroundColor: type === 'Exclusion' || type === 'Suspension' ? 'var(--danger)' : 'var(--accent-color)',
-                      borderRadius: 'var(--radius-sm)',
-                      transition: 'width 1s ease-out'
-                    }} />
-                  </div>
-                  <div style={{ width: '30px', fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                    {count}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
+
+        {/* Right Column: Ninjas on Duty */}
+        <div className="chart-card" style={{ margin: 0 }}>
+          <div className="chart-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 className="chart-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              Ninjas en Service Actuellement ({currentOnDuty.length})
+            </h3>
+            {currentOnDuty.length > 0 && (
+              <span style={{ 
+                width: '8px', 
+                height: '8px', 
+                borderRadius: '50%', 
+                background: 'var(--success)', 
+                display: 'inline-block', 
+                boxShadow: '0 0 6px var(--success)',
+                animation: 'pulse 1.5s infinite' 
+              }}></span>
+            )}
+          </div>
+          <div style={{ padding: '10px 0', maxHeight: '180px', overflowY: 'auto' }}>
+            {currentOnDuty.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {currentOnDuty.map(s => (
+                  <div key={s.id} style={{
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-sm)',
+                    border: '1px solid var(--border-color)',
+                    background: 'var(--bg-secondary)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}>
+                    <div>
+                      <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>{s.memberName}</strong>
+                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{s.grade}</div>
+                    </div>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-color)', fontFamily: 'monospace' }}>
+                      {getElapsedTime(s.start)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ textAlign: 'center', padding: '30px 10px', color: 'var(--text-secondary)', border: '1px dashed var(--border-color)', borderRadius: 'var(--radius-sm)', fontSize: '13px', fontStyle: 'italic' }}>
+                Aucun collaborateur en service actuellement.
+              </div>
+            )}
+          </div>
+        </div>
+
       </div>
     </div>
   );
