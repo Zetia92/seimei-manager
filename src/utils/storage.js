@@ -575,4 +575,57 @@ export const getWeekString = (dateInput) => {
   return `${date.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 };
 
+// Check if a daily automatic end-of-service backup needs to be created (runs after 3 AM)
+export const checkAndCreateDailyBackup = () => {
+  try {
+    const now = new Date();
+    const serviceDate = new Date(now.getTime());
+    
+    // If the hour is before 3 AM, it's considered part of the previous day's shift/service
+    if (now.getHours() < 3) {
+      serviceDate.setDate(serviceDate.getDate() - 1);
+    }
+    
+    const serviceDateString = serviceDate.toISOString().slice(0, 10); // YYYY-MM-DD
+    const lastBackupDate = localStorage.getItem('seimei_last_daily_backup_date');
+
+    if (lastBackupDate !== serviceDateString) {
+      const backupData = {};
+      Object.keys(STORAGE_KEYS).forEach(key => {
+        const storageKey = STORAGE_KEYS[key];
+        const val = localStorage.getItem(storageKey);
+        backupData[storageKey] = val ? JSON.parse(val) : [];
+      });
+
+      backupData._metadata = {
+        version: localStorage.getItem('seimei_version') || 'v7.0',
+        timestamp: now.toISOString(),
+        exporter: 'Système (Sauvegarde automatique de fin de service)'
+      };
+
+      const dailyBackupsStr = localStorage.getItem('seimei_daily_backups');
+      const dailyBackups = dailyBackupsStr ? JSON.parse(dailyBackupsStr) : [];
+      
+      // Add new daily backup point
+      dailyBackups.unshift({
+        date: serviceDateString,
+        timestamp: now.toISOString(),
+        data: backupData
+      });
+
+      // Keep only last 7 backups (one rolling week of history)
+      if (dailyBackups.length > 7) {
+        dailyBackups.pop();
+      }
+
+      localStorage.setItem('seimei_daily_backups', JSON.stringify(dailyBackups));
+      localStorage.setItem('seimei_last_daily_backup_date', serviceDateString);
+      
+      logAction('Système', 'Sauvegarde Auto', `Sauvegarde de fin de service créée automatiquement pour le jour de service ${serviceDateString}.`);
+    }
+  } catch (e) {
+    console.error("Error creating daily backup:", e);
+  }
+};
+
 export { STORAGE_KEYS };

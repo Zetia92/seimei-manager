@@ -20,6 +20,7 @@ const BACKUP_SLOTS = [
 
 export default function Backup({ userRole, currentUserName }) {
   const [slotsData, setSlotsData] = useState({});
+  const [dailyBackups, setDailyBackups] = useState([]);
 
   const loadSlots = () => {
     const data = {};
@@ -36,8 +37,18 @@ export default function Backup({ userRole, currentUserName }) {
     setSlotsData(data);
   };
 
+  const loadDailyBackups = () => {
+    try {
+      const stored = localStorage.getItem('seimei_daily_backups');
+      setDailyBackups(stored ? JSON.parse(stored) : []);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   useEffect(() => {
     loadSlots();
+    loadDailyBackups();
   }, []);
 
   // Export database to a JSON file
@@ -182,6 +193,59 @@ export default function Backup({ userRole, currentUserName }) {
     }
   };
 
+  // Restore database from a daily automatic backup
+  const handleRestoreFromDaily = (backup) => {
+    if (!backup || !backup.data) return;
+
+    const confirmRestore = confirm(`ATTENTION : Vous allez remplacer toutes les données actuelles de l'application par la sauvegarde automatique de fin de service du ${new Date(backup.date + "T00:00:00").toLocaleDateString('fr-FR')}. Confirmer la restauration ?`);
+    if (!confirmRestore) return;
+
+    // Create safety backup of current state
+    try {
+      const currentBackup = {};
+      Object.keys(STORAGE_KEYS).forEach(key => {
+        const sk = STORAGE_KEYS[key];
+        const currentVal = localStorage.getItem(sk);
+        if (currentVal) currentBackup[sk] = JSON.parse(currentVal);
+      });
+      currentBackup._metadata = {
+        version: localStorage.getItem('seimei_version') || 'v7.0',
+        timestamp: new Date().toISOString(),
+        exporter: 'Système (Sauvegarde de secours pré-restauration)'
+      };
+      localStorage.setItem('seimei_backup_auto', JSON.stringify(currentBackup));
+    } catch(e) {
+      console.error(e);
+    }
+
+    // Apply backup data
+    Object.keys(STORAGE_KEYS).forEach(key => {
+      const storageKey = STORAGE_KEYS[key];
+      if (backup.data[storageKey] !== undefined) {
+        localStorage.setItem(storageKey, JSON.stringify(backup.data[storageKey]));
+      }
+    });
+
+    logAction(currentUserName, 'Système', `Restauration de la base de données depuis la sauvegarde automatique du ${backup.date}.`);
+    alert("Données restaurées avec succès ! L'application va s'actualiser.");
+    window.location.reload();
+  };
+
+  // Download a daily automatic backup file
+  const handleDownloadDaily = (backup) => {
+    if (!backup || !backup.data) return;
+    
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backup.data, null, 2));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute("href", dataStr);
+    downloadAnchor.setAttribute("download", `seimei_sauvegarde_auto_${backup.date}.json`);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    
+    logAction(currentUserName, 'Système', `Exportation de la sauvegarde automatique du ${backup.date}.`);
+  };
+
   return (
     <div style={{ maxWidth: '900px' }}>
       {/* Intro alert */}
@@ -195,38 +259,113 @@ export default function Backup({ userRole, currentUserName }) {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr', gap: '24px', alignItems: 'start' }}>
         
-        {/* Left: Export/Import physical files */}
-        <div className="table-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', margin: 0 }}>
-            <Download size={18} /> Sauvegarde Externe
-          </h3>
+        {/* Left column (Manual Files + Auto Daily Backups) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           
-          <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            Téléchargez une copie complète de votre base de données sous forme de fichier <code>.json</code>. Vous pourrez importer ce fichier à tout moment sur ce navigateur ou sur une autre machine pour restaurer vos données.
+          {/* Export/Import physical files */}
+          <div className="table-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', margin: 0 }}>
+              <Download size={18} /> Sauvegarde Externe
+            </h3>
+            
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Téléchargez une copie complète de votre base de données sous forme de fichier <code>.json</code>. Vous pourrez importer ce fichier à tout moment sur ce navigateur ou sur une autre machine pour restaurer vos données.
+            </div>
+
+            <button 
+              type="button" 
+              className="btn-primary" 
+              onClick={handleExportBackup}
+              style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
+            >
+              <Download size={16} /> Exporter la base (.json)
+            </button>
+
+            <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', margin: 0, marginTop: '10px' }}>
+              <Upload size={18} /> Importer un fichier
+            </h3>
+
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Sélectionnez un fichier <code>.json</code> de sauvegarde préalablement exporté pour le réimporter et remplacer toutes vos données actuelles.
+            </div>
+
+            <label className="btn-secondary" style={{ width: '100%', justifyContent: 'center', padding: '12px', cursor: 'pointer', textAlign: 'center' }}>
+              <Upload size={16} style={{ marginRight: '6px', display: 'inline', verticalAlign: 'middle' }} /> 
+              <span style={{ verticalAlign: 'middle' }}>Importer un fichier (.json)</span>
+              <input type="file" accept=".json" onChange={handleImportBackup} style={{ display: 'none' }} />
+            </label>
           </div>
 
-          <button 
-            type="button" 
-            className="btn-primary" 
-            onClick={handleExportBackup}
-            style={{ width: '100%', justifyContent: 'center', padding: '12px' }}
-          >
-            <Download size={16} /> Exporter la base (.json)
-          </button>
-
-          <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', margin: 0, marginTop: '10px' }}>
-            <Upload size={18} /> Importer un fichier
-          </h3>
-
-          <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            Sélectionnez un fichier <code>.json</code> de sauvegarde préalablement exporté pour le réimporter et remplacer toutes vos données actuelles.
+          {/* Automatic Daily Backups list */}
+          <div className="table-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <h3 style={{ fontSize: '15px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)', paddingBottom: '10px', margin: 0 }}>
+              <History size={18} /> Sauvegardes de Fin de Service (3h)
+            </h3>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+              Le système crée automatiquement un point de restauration chaque jour à 3h00 du matin (fin de service) dès que l'application est ouverte ou consultée. Les 7 dernières sauvegardes sont conservées :
+            </div>
+            
+            {dailyBackups.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {dailyBackups.map((backup) => (
+                  <div 
+                    key={backup.date} 
+                    style={{ 
+                      padding: '12px', 
+                      borderRadius: '6px', 
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--bg-secondary)',
+                      fontSize: '12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Service du {new Date(backup.date + "T00:00:00").toLocaleDateString('fr-FR')}
+                      </div>
+                      <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        Créée à {new Date(backup.timestamp).toLocaleTimeString('fr-FR')}
+                      </div>
+                    </div>
+                    
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button 
+                        type="button" 
+                        title="Télécharger le fichier de sauvegarde"
+                        onClick={() => handleDownloadDaily(backup)}
+                        style={{ 
+                          padding: '5px 8px', 
+                          borderRadius: '4px', 
+                          background: 'var(--bg-tertiary)', 
+                          border: '1px solid var(--border-color)', 
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Download size={12} style={{ color: 'var(--accent-color)' }} />
+                      </button>
+                      <button 
+                        type="button" 
+                        className="btn-primary" 
+                        onClick={() => handleRestoreFromDaily(backup)}
+                        style={{ fontSize: '10px', padding: '4px 8px', background: 'var(--accent-color)', color: '#fff' }}
+                      >
+                        Restaurer
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontStyle: 'italic', padding: '12px', textAlign: 'center', border: '1px dashed var(--border-color)', borderRadius: '6px' }}>
+                Aucune sauvegarde automatique générée pour le moment.
+              </div>
+            )}
           </div>
-
-          <label className="btn-secondary" style={{ width: '100%', justifyContent: 'center', padding: '12px', cursor: 'pointer', textAlign: 'center' }}>
-            <Upload size={16} style={{ marginRight: '6px', display: 'inline', verticalAlign: 'middle' }} /> 
-            <span style={{ verticalAlign: 'middle' }}>Importer un fichier (.json)</span>
-            <input type="file" accept=".json" onChange={handleImportBackup} style={{ display: 'none' }} />
-          </label>
         </div>
 
         {/* Right: Local snapshots / restore points */}

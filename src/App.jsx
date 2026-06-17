@@ -26,7 +26,7 @@ import History from './components/History';
 import GradesConfig from './components/GradesConfig';
 import Backup from './components/Backup';
 import Badging from './components/Badging';
-import { initStorage } from './utils/storage';
+import { initStorage, checkAndCreateDailyBackup } from './utils/storage';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -41,6 +41,7 @@ export default function App() {
   // Initialize mock db on startup
   useEffect(() => {
     initStorage();
+    checkAndCreateDailyBackup();
   }, []);
 
   // Update theme class on HTML/body element
