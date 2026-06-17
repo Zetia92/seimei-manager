@@ -75,6 +75,14 @@ export default function Personnel({ userRole, currentUserName }) {
 
   useEffect(() => {
     loadAllData();
+    
+    // Poll localStorage every 2 seconds to keep presence status synchronized in real-time
+    const interval = setInterval(() => {
+      setShifts(getData(STORAGE_KEYS.SHIFTS) || []);
+      setMembers(getData(STORAGE_KEYS.MEMBERS) || []);
+    }, 2000);
+    
+    return () => clearInterval(interval);
   }, []);
 
   // Filter members
@@ -445,6 +453,7 @@ export default function Personnel({ userRole, currentUserName }) {
   };
 
   const isReadOnly = userRole !== 'Admin';
+  const canManagePresence = userRole === 'Admin' || userRole === 'RH';
 
   const handleForceClockIn = (member) => {
     if (member.statut !== 'Actif' && !member.statut.startsWith('Absence') && member.statut !== 'Suspendu') {
@@ -636,6 +645,7 @@ export default function Personnel({ userRole, currentUserName }) {
                 <th>Grade</th>
                 <th>Privilège</th>
                 <th>Statut</th>
+                <th>Présence</th>
                 <th className="no-print">Actions</th>
               </tr>
             </thead>
@@ -646,90 +656,112 @@ export default function Personnel({ userRole, currentUserName }) {
                   return (
                     <tr key={m.id}>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          {isCurrentlyOnDuty && (
-                            <span 
-                              style={{ 
-                                width: '8px', 
-                                height: '8px', 
-                                borderRadius: '50%', 
-                                background: 'var(--success)', 
-                                display: 'inline-block', 
-                                boxShadow: '0 0 6px var(--success)',
-                                animation: 'pulse 1.5s infinite'
-                              }}
-                              title="Actuellement en service"
-                            />
-                          )}
-                          <span>{m.prenom} {m.nom}</span>
-                        </div>
+                        <span>{m.prenom} {m.nom}</span>
                       </td>
-                    <td>{m.grade}</td>
-                    <td>
-                      <span className="status-badge" style={{ background: m.privilege === 'Gérant' ? 'var(--info-bg)' : m.privilege === 'Cogérant' ? 'var(--warning-bg)' : 'var(--bg-tertiary)', color: m.privilege === 'Gérant' ? 'var(--info)' : m.privilege === 'Cogérant' ? 'var(--warning)' : 'var(--text-secondary)' }}>
-                        {m.privilege || 'Aucun'}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`status-badge ${
-                        m.statut === 'Actif' ? 'actif' :
-                        m.statut === 'Suspendu' ? 'suspendu' :
-                        m.statut === 'Exclu' ? 'exclu' :
-                        m.statut === 'Démissionnaire' ? 'démissionnaire' :
-                        'suspendu' /* Absences maps to yellow-ish warnings */
-                      }`} style={m.statut.startsWith('Absence') ? { backgroundColor: 'var(--warning-bg)', color: 'var(--warning)' } : null}>
-                        {m.statut}
-                      </span>
-                    </td>
-                    <td className="no-print">
-                      <div className="actions-cell">
-                        <button 
-                          className="action-btn" 
-                          title="Fiche individuelle"
-                          onClick={() => handleOpenFiche(m)}
-                        >
-                          <Eye size={14} />
-                        </button>
-                        {!isReadOnly && (
-                          <>
-                            {isCurrentlyOnDuty ? (
-                              <button 
-                                className="action-btn delete" 
-                                title="Fin de service (forcer)"
-                                onClick={() => handleForceClockOut(m)}
-                                style={{ color: 'var(--danger)', borderColor: 'rgba(239, 68, 68, 0.2)' }}
-                              >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/></svg>
-                              </button>
-                            ) : (
+                      <td>{m.grade}</td>
+                      <td>
+                        <span className="status-badge" style={{ background: m.privilege === 'Gérant' ? 'var(--info-bg)' : m.privilege === 'Cogérant' ? 'var(--warning-bg)' : 'var(--bg-tertiary)', color: m.privilege === 'Gérant' ? 'var(--info)' : m.privilege === 'Cogérant' ? 'var(--warning)' : 'var(--text-secondary)' }}>
+                          {m.privilege || 'Aucun'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`status-badge ${
+                          m.statut === 'Actif' ? 'actif' :
+                          m.statut === 'Suspendu' ? 'suspendu' :
+                          m.statut === 'Exclu' ? 'exclu' :
+                          m.statut === 'Démissionnaire' ? 'démissionnaire' :
+                          'suspendu' /* Absences maps to yellow-ish warnings */
+                        }`} style={m.statut.startsWith('Absence') ? { backgroundColor: 'var(--warning-bg)', color: 'var(--warning)' } : null}>
+                          {m.statut}
+                        </span>
+                      </td>
+                      <td>
+                        {isCurrentlyOnDuty ? (
+                          <button 
+                            type="button"
+                            onClick={() => canManagePresence ? handleForceClockOut(m) : null}
+                            style={{
+                              background: 'var(--success-bg)',
+                              color: 'var(--success)',
+                              border: '1px solid rgba(34, 197, 94, 0.2)',
+                              padding: '5px 10px',
+                              borderRadius: 'var(--radius-sm)',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: canManagePresence ? 'pointer' : 'default',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              boxShadow: '0 0 8px rgba(34, 197, 94, 0.1)'
+                            }}
+                            title={canManagePresence ? "Clic pour mettre FIN de service (Forcer)" : "En service"}
+                          >
+                            <span style={{ 
+                              width: '6px', 
+                              height: '6px', 
+                              borderRadius: '50%', 
+                              background: 'var(--success)', 
+                              display: 'inline-block', 
+                              boxShadow: '0 0 6px var(--success)',
+                              animation: 'pulse 1.5s infinite' 
+                            }}></span>
+                            En Service 🟢
+                          </button>
+                        ) : (
+                          <button 
+                            type="button"
+                            onClick={() => (canManagePresence && m.statut === 'Actif') ? handleForceClockIn(m) : null}
+                            style={{
+                              background: 'var(--bg-tertiary)',
+                              color: 'var(--text-secondary)',
+                              border: '1px solid var(--border-color)',
+                              padding: '5px 10px',
+                              borderRadius: 'var(--radius-sm)',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: (canManagePresence && m.statut === 'Actif') ? 'pointer' : 'default',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              opacity: m.statut === 'Actif' ? 1 : 0.5
+                            }}
+                            disabled={!canManagePresence || m.statut !== 'Actif'}
+                            title={canManagePresence && m.statut === 'Actif' ? "Clic pour PRENDRE service (Forcer)" : "Hors service"}
+                          >
+                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#64748b', display: 'inline-block' }}></span>
+                            Hors Service 🔴
+                          </button>
+                        )}
+                      </td>
+                      <td className="no-print">
+                        <div className="actions-cell">
+                          <button 
+                            className="action-btn" 
+                            title="Fiche individuelle"
+                            onClick={() => handleOpenFiche(m)}
+                          >
+                            <Eye size={14} />
+                          </button>
+                          {!isReadOnly && (
+                            <>
                               <button 
                                 className="action-btn edit" 
-                                title="Prendre service (forcer)"
-                                onClick={() => handleForceClockIn(m)}
-                                style={{ color: 'var(--success)', borderColor: 'rgba(34, 197, 94, 0.2)' }}
-                                disabled={m.statut !== 'Actif' && !m.statut.startsWith('Absence') && m.statut !== 'Suspendu'}
+                                title="Modifier"
+                                onClick={() => handleOpenEdit(m)}
                               >
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                                <Edit2 size={14} />
                               </button>
-                            )}
-                            <button 
-                              className="action-btn edit" 
-                              title="Modifier"
-                              onClick={() => handleOpenEdit(m)}
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button 
-                              className="action-btn delete" 
-                              title="Supprimer"
-                              onClick={() => handleDeleteMember(m)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
+                              <button 
+                                className="action-btn delete" 
+                                title="Supprimer"
+                                onClick={() => handleDeleteMember(m)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })
