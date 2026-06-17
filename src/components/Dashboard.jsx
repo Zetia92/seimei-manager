@@ -21,22 +21,29 @@ export default function Dashboard() {
   const [currentTime, setCurrentTime] = useState(new Date());
   
   useEffect(() => {
-    setMembers(getData(STORAGE_KEYS.MEMBERS));
-    setPayroll(getData(STORAGE_KEYS.PAYROLL));
-    setSanctions(getData(STORAGE_KEYS.SANCTIONS));
-    setConvocations(getData(STORAGE_KEYS.CONVOCATIONS));
-    setGrades(getData(STORAGE_KEYS.GRADES));
-    setShifts(getData(STORAGE_KEYS.SHIFTS) || []);
+    // Initial data load
+    const loadData = () => {
+      setMembers(getData(STORAGE_KEYS.MEMBERS));
+      setPayroll(getData(STORAGE_KEYS.PAYROLL));
+      setSanctions(getData(STORAGE_KEYS.SANCTIONS));
+      setConvocations(getData(STORAGE_KEYS.CONVOCATIONS));
+      setGrades(getData(STORAGE_KEYS.GRADES));
+      setShifts(getData(STORAGE_KEYS.SHIFTS) || []);
 
-    const storedTreasury = localStorage.getItem(STORAGE_KEYS.TREASURY);
-    if (storedTreasury !== null) {
-      setTreasury(JSON.parse(storedTreasury));
-    }
+      const storedTreasury = localStorage.getItem(STORAGE_KEYS.TREASURY);
+      if (storedTreasury !== null) {
+        setTreasury(JSON.parse(storedTreasury));
+      }
+    };
 
-    // Ticking Clock for real-time elapsed time calculation of active shifts
+    loadData();
+
+    // Ticking Clock and real-time database polling (every 2 seconds)
     const interval = setInterval(() => {
       setCurrentTime(new Date());
-    }, 1000);
+      loadData(); // Synchronize dashboard statistics with localStorage in real-time
+    }, 2000);
+    
     return () => clearInterval(interval);
   }, []);
 
